@@ -403,6 +403,72 @@ def test_accessor_group_eq_remove_from_list():
     assert result == {'a': [1, 3]}
 
 
+@pytest.mark.parametrize('mutable', [True, False])
+def test_accessor_group_remove_from_tuple(mutable):
+    """
+    A remove through the recursive operator rebuilds a tuple, as t[*]=None does.
+    """
+    d = {'t': (1, None)}
+    assert dotted.remove(d, '*(*#, [*])=None', mutable=mutable) == {'t': (1,)}
+
+
+def test_accessor_group_remove_from_nested_tuple():
+    """
+    A tuple rebuilt below is written into the tuple holding it.
+    """
+    d = {'t': ((1, None), None)}
+    assert dotted.remove(d, '*(*#, [*])=None') == {'t': ((1,),)}
+
+
+def test_accessor_group_remove_nothing_leaves_tuple():
+    """
+    A tuple nothing is removed from is left as it was, not rebuilt.
+    """
+    d = {'t': (1, 2)}
+    result = dotted.remove(d, '*(*#, [*])=None')
+    assert result == {'t': (1, 2)}
+    assert result['t'] is d['t']
+
+
+def test_accessor_group_remove_nothing_leaves_bytes():
+    """
+    A recursion that reaches bytes, removing nothing from it, leaves it.
+    """
+    d = {'b': b'xy'}
+    assert dotted.remove(d, '*(*#, [*]:!(str, bytes))=None') == {'b': b'xy'}
+
+
+def test_accessor_group_remove_from_bytes():
+    """
+    An int matched inside bytes is removed from it.
+    """
+    d = {'b': b'x\x00'}
+    assert dotted.remove(d, '*(*#, [*])=0') == {'b': b'x'}
+
+
+def test_accessor_group_remove_from_str():
+    """
+    A character matched inside a str is removed from it, as s[*]='x' does.
+    """
+    d = {'s': 'xy'}
+    assert dotted.remove(d, '*(*#, [*])="x"') == {'s': 'y'}
+
+
+def test_accessor_group_remove_continuation_in_tuple():
+    """
+    A continuation below the recursion writes into a tuple's item.
+    """
+    d = {'t': ({'a': None, 'b': 1},)}
+    assert dotted.remove(d, '*(*#, [*]).a') == {'t': ({'b': 1},)}
+
+
+def test_accessor_group_update_in_tuple():
+    """
+    An update through the recursive operator rebuilds a tuple.
+    """
+    assert dotted.update({'t': (1, None)}, '*(*#, [*])=None', 5) == {'t': (1, 5)}
+
+
 # -- Complex paths --
 
 USERS = {

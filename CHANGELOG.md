@@ -3,6 +3,20 @@
 All notable changes to `dotted` are recorded here. Versions prior to
 the ones listed are omitted — browse git history for earlier entries.
 
+## [Unreleased]
+
+### Fixed
+- `remove` and `update` through the recursive operator rebuild a tuple,
+  bytes or str they reach, as a path without it does, and leave one
+  nothing changed in as it was. They raised `TypeError`, even with
+  nothing to write (#86).
+- `remove` of an index from a str, `s[0]`, gives the str without it.
+  It gave the repr of a generator.
+- The README keeps strings and bytes out of a recursion with
+  `*(*#, [*]):!(str, bytes)`, and says what `*(*#, [*]:!(str, bytes))`
+  does since `:type` tests the value yielded: it keeps a str whole, but
+  decomposes bytes and drops the strings in a list.
+
 ## [0.57.6]
 
 ### Fixed

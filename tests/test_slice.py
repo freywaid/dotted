@@ -80,6 +80,9 @@ def test_tuple_remove_index():
 def test_tuple_remove_negative_index():
     assert dotted.remove((1, 2, 3), '[-1]') == (1, 2)
 
+def test_str_remove_index():
+    assert dotted.remove({'s': 'xy'}, 's[0]') == {'s': 'y'}
+
 def test_tuple_remove_whole():
     assert dotted.remove((1, 2, 3), '[]') == ()
 

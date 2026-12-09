@@ -19,6 +19,18 @@ def indices(iterable):
         yield idx
 
 
+def sequence_like(node, items):
+    """
+    A sequence of node's type holding items, as iterating one yields them:
+    a str joins its characters, a namedtuple takes them as its fields.
+    """
+    if isinstance(node, str):
+        return ''.join(items)
+    if hasattr(node, '_make'):
+        return type(node)._make(items)
+    return type(node)(items)
+
+
 class lazyprop:
     """
     Non-data descriptor: compute once on first access, cache the result

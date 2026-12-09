@@ -4,7 +4,7 @@ from . import base
 from . import engine
 from . import matchers
 from . import utils
-from .access import BaseOp, Key, Attr
+from .access import BaseOp, Key
 
 
 class Recursive(BaseOp):
@@ -413,14 +413,15 @@ class Recursive(BaseOp):
         stack.push(base.FrameSource(base.frames_of(matches, frame.ops, frame.settings)))
         return ()
 
-    def _assign(self, acc, node, k, v):
+    def _assign(self, acc, node, k, old, new):
         """
-        Assign value v to key k on node using the appropriate accessor method.
+        node with k set to new in place of old, through the accessor that
+        reached it, so an immutable node is rebuilt. A new that is old
+        writes nothing, so a node nothing changed in is left as it was.
         """
-        if isinstance(acc, Attr):
-            return acc.update(node, k, v)
-        node[k] = v
-        return node
+        if new is old:
+            return node
+        return acc.update(node, k, new)
 
     def _update_recursive(self, ops, node, val, has_defaults, _path, nop, depth=0, guard=None, seen=frozenset(), settings=base.SETTINGS, nop_from_unwrap=False):
         node_id = id(node)
@@ -433,9 +434,10 @@ class Recursive(BaseOp):
 
         for acc, k, v in items:
             # Recurse first (bottom-up)
-            v = self._update_recursive(ops, v, val, has_defaults, _path, nop, depth + 1, guard, seen, settings=settings,
-                                       nop_from_unwrap=nop_from_unwrap)
-            node = self._assign(acc, node, k, v)
+            child = self._update_recursive(ops, v, val, has_defaults, _path, nop, depth + 1, guard, seen, settings=settings,
+                                           nop_from_unwrap=nop_from_unwrap)
+            node = self._assign(acc, node, k, v, child)
+            v = child
             if self.filters and not any(True for _ in self.filtered((v,), settings)):
                 continue
             max_dtl = self._max_depth_to_leaf(v) if self._has_negative_depth() else 0
@@ -446,9 +448,9 @@ class Recursive(BaseOp):
             if ops:
                 # a ~ on this op holds back only this op, not the ops after it
                 pass_nop = nop and not nop_from_unwrap
-                node = self._assign(acc, node, k, engine.updates(ops, v, val, has_defaults, _path + [(self, k)], pass_nop, settings=settings))
+                node = self._assign(acc, node, k, v, engine.updates(ops, v, val, has_defaults, _path + [(self, k)], pass_nop, settings=settings))
             elif not nop:
-                node = self._assign(acc, node, k, val)
+                node = self._assign(acc, node, k, v, val)
         return node
 
     def do_update(self, ops, node, val, has_defaults, _path, nop, nop_from_unwrap=False, settings=base.SETTINGS):
@@ -466,8 +468,9 @@ class Recursive(BaseOp):
         to_remove = []
         for acc, k, v in items:
             # Recurse first (bottom-up)
-            v = self._remove_recursive(ops, v, val, nop, depth + 1, guard, seen, settings=settings)
-            node = self._assign(acc, node, k, v)
+            child = self._remove_recursive(ops, v, val, nop, depth + 1, guard, seen, settings=settings)
+            node = self._assign(acc, node, k, v, child)
+            v = child
             if self.filters and not any(True for _ in self.filtered((v,), settings)):
                 continue
             max_dtl = self._max_depth_to_leaf(v) if self._has_negative_depth() else 0
@@ -476,14 +479,11 @@ class Recursive(BaseOp):
             if guard and not guard(v):
                 continue
             if ops:
-                node = self._assign(acc, node, k, engine.removes(ops, v, val, nop=False, settings=settings))
+                node = self._assign(acc, node, k, v, engine.removes(ops, v, val, nop=False, settings=settings))
             elif not nop and (val is base.ANY or v == val):
                 to_remove.append((acc, k))
         for acc, k in reversed(to_remove):
-            if isinstance(acc, Attr):
-                node = acc.pop(node, k)
-            else:
-                del node[k]
+            node = acc.pop(node, k)
         return node
 
     def do_remove(self, ops, node, val, nop, settings=base.SETTINGS):

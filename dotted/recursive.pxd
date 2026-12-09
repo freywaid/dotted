@@ -17,7 +17,7 @@ cdef class Recursive(BaseOp):
     cpdef in_depth_range(self, depth, max_dtl=*)
     cpdef _max_depth_to_leaf(self, node, seen=*, depths=*, settings=*)
     cpdef _depth_to_leaf(self, node, seen, depths, settings)
-    cpdef _assign(self, acc, node, k, v)
+    cpdef _assign(self, acc, node, k, old, new)
 
 
 cdef class RecursiveFirst(Recursive):

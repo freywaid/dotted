@@ -227,7 +227,7 @@ Several Python libraries handle nested data access. Here's how dotted compares:
 - Recursive patterns with `*key` (dict keys), `*([*])` (slots), `*(@*)` (attrs), and `*(expr)` (mixed), with depth slicing
 - Path grouping `(a,b).c` / `prefix(.a,.b)` for multi-access
 - **Cut (`#`) in disjunction**—first matching branch wins; e.g. `(a#, b)` or `emails[(*&email="x"#, +)]` for "update if exists, else append"
-- **Soft cut (`##`) in disjunction**—suppress later branches only for overlapping paths; e.g. `(*(*#, [*]:!(str, bytes)):-2(.*, [])##, (*, []))` for "recurse into containers, fall back for the rest"
+- **Soft cut (`##`) in disjunction**—suppress later branches only for overlapping paths; e.g. `(*(*#, [*]):!(str, bytes):-2(.*, [])##, (*, []))` for "recurse into containers, fall back for the rest"
 - NOP (`~`) to match without updating—e.g. `(name.~first#, name.first)` for conditional updates
 - **String/bytes glob patterns**—match by prefix, suffix, or substring: `*="user_"...`, `*=b"header"...b"footer"`
 - **Value groups**—disjunction over filter values: `*=(1, 2, 3)`, `[*&status=("active", "pending")]`
@@ -2164,22 +2164,23 @@ Here `|int` leaves `'x'` as it was, and `:int` drops it.
 ### Recursive traversal with type restrictions
 
 Type restrictions are especially useful in recursive accessor groups to keep
-the traversal to values of certain types:
+the traversal to values of certain types. Without one, the `[*]` slot accessor
+decomposes a string into its characters and bytes into its ints. A type
+restriction on the group distributes to every accessor in it, so strings and
+bytes are neither yielded nor decomposed:
 
-    >>> d = {'a': {'b': [1, 2]}, 'c': 'hello'}
-    >>> dotted.get(d, '*(*#, [*]:!(str, bytes))')
-    ({'b': [1, 2]}, [1, 2], 1, 2, 'hello')
-
-Without `:!(str, bytes)`, the `[*]` slot accessor would decompose `'hello'`
-into individual characters.
-
-A type restriction can also be applied to an entire group, which distributes it
-to every accessor in the group. Here it drops the string `'hello'` as well,
-since the `*` accessor yields it too:
-
-    >>> d = {'a': {'b': [1, 2]}, 'c': 'hello'}
+    >>> d = {'a': {'b': [1, 2]}, 'c': 'hello', 'd': b'hi'}
     >>> dotted.get(d, '*(*#, [*]):!(str, bytes)')
     ({'b': [1, 2]}, [1, 2], 1, 2)
+
+A type restriction on one accessor tests only what that accessor yields. Here
+`[*]:!(str, bytes)` drops the characters of `'hello'`, which are strings, so
+`'hello'` comes back whole. But `b'hi'` yields ints, so it is still decomposed,
+and the string item of the list is dropped:
+
+    >>> d = {'c': 'hello', 'd': b'hi', 'l': ['x', 1]}
+    >>> dotted.get(d, '*(*#, [*]:!(str, bytes))')
+    ('hello', b'hi', 104, 105, ['x', 1], 1)
 
 The `**` shorthand accepts a type restriction too. It can be combined with a
 depth slice — the type restriction comes first:
@@ -2300,7 +2301,7 @@ Range slicing works like Python slices: `**:start:stop` and `**:::step`:
 Depth slicing also works with accessor groups:
 
     >>> d = {'a': {'b': [1, 2, 3]}, 'extra': 'stuff'}
-    >>> dotted.get(d, '*(*#, [*]:!(str, bytes)):-2')
+    >>> dotted.get(d, '*(*#, [*]):!(str, bytes):-2')
     ([1, 2, 3],)
 
 <a id="recursive-patterns-with-value-guard"></a>
@@ -2453,17 +2454,17 @@ what the soft-cut branch already yielded. Use soft cut when a branch handles som
 keys and you want a fallback branch to handle the rest.
 
     >>> d = {'a': {'b': [1, 2, 3]}, 'x': {'y': {'z': [4, 5]}}, 'extra': 'stuff'}
-    >>> dotted.pluck(d, '(*(*#, [*]:!(str, bytes)):-2(.*, [])##, (*, []))')
+    >>> dotted.pluck(d, '(*(*#, [*]):!(str, bytes):-2(.*, [])##, (*, []))')
     (('a.b', [1, 2, 3]), ('x.y.z', [4, 5]), ('extra', 'stuff'))
 
-Here `*(*#, [*]:!(str, bytes)):-2(.*, [])` recurses into containers (dicts and lists)
+Here `*(*#, [*]):!(str, bytes):-2(.*, [])` recurses into containers (dicts and lists)
 and yields their leaf containers. The `##` means: for keys that recursion covered
 (like `a` and `x`), don't try the `(*, [])` fallback. But `extra` was not covered
 by the recursive branch, so the fallback picks it up.
 
 Compare with hard cut (`#`), which would lose `extra` entirely:
 
-    >>> dotted.pluck(d, '(*(*#, [*]:!(str, bytes)):-2(.*, [])#, (*, []))')
+    >>> dotted.pluck(d, '(*(*#, [*]):!(str, bytes):-2(.*, [])#, (*, []))')
     (('a.b', [1, 2, 3]), ('x.y.z', [4, 5]))
 
 #### Conjunction (AND)
@@ -2857,7 +2858,7 @@ This is especially useful with recursive patterns where one branch handles neste
 structures and a fallback handles the rest:
 
     >>> d = {'a': {'b': [1, 2, 3]}, 'x': {'y': {'z': [4, 5]}}, 'extra': 'stuff'}
-    >>> dotted.pluck(d, '(*(*#, [*]:!(str, bytes)):-2(.*, [])##, (*, []))')
+    >>> dotted.pluck(d, '(*(*#, [*]):!(str, bytes):-2(.*, [])##, (*, []))')
     (('a.b', [1, 2, 3]), ('x.y.z', [4, 5]), ('extra', 'stuff'))
 
 The recursive branch covers `a` and `x`, so `(*, [])` skips those. But `extra` was
