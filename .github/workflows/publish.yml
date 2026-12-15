@@ -69,19 +69,35 @@ jobs:
   # builds its wheels in two jobs: a Mac wheel takes about a minute, so
   # they still finish with the other platforms'.
   wheels:
+    name: wheels (${{ matrix.os }}, ${{ matrix.python }})
     needs: test
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, ubuntu-24.04-arm, windows-latest]
-        python: [cp311, cp312, cp313, cp314, cp315]
+        # THE MACOS JOBS ARE ALWAYS FIRST. DO NOT MOVE THEM.
+        # Jobs queue in the order listed, and macOS runners are the
+        # scarce ones, so the macOS jobs must be first in line for a slot.
+        # Every job is listed here, with no os/python lists to cross,
+        # because GitHub puts what those lists make ahead of `include`,
+        # which would put macOS last.
         include:
-          - os: macos-15
-            python: cp311-cp313
-            build: cp311-* cp312-* cp313-*
-          - os: macos-15
-            python: cp314-cp315
-            build: cp314-* cp315-*
+          - {os: macos-15, python: cp311-cp313, build: cp311-* cp312-* cp313-*}
+          - {os: macos-15, python: cp314-cp315, build: cp314-* cp315-*}
+          - {os: ubuntu-latest, python: cp311}
+          - {os: ubuntu-latest, python: cp312}
+          - {os: ubuntu-latest, python: cp313}
+          - {os: ubuntu-latest, python: cp314}
+          - {os: ubuntu-latest, python: cp315}
+          - {os: ubuntu-24.04-arm, python: cp311}
+          - {os: ubuntu-24.04-arm, python: cp312}
+          - {os: ubuntu-24.04-arm, python: cp313}
+          - {os: ubuntu-24.04-arm, python: cp314}
+          - {os: ubuntu-24.04-arm, python: cp315}
+          - {os: windows-latest, python: cp311}
+          - {os: windows-latest, python: cp312}
+          - {os: windows-latest, python: cp313}
+          - {os: windows-latest, python: cp314}
+          - {os: windows-latest, python: cp315}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
