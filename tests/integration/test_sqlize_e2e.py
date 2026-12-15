@@ -544,6 +544,64 @@ def test_row_step_group(query, path, expected):
     assert _search_ids(query, path) == expected
 
 
+# ---------------- names that need quoting ----------------
+
+@pytest.mark.parametrize('path, expected', [
+    ('order[*].references.n', ['7', '8']),
+    ('order[*&references.n=7].references.n', ['7']),
+    ('order[*&Kind="b"].references.n', ['8']),
+    ('order[(*&Kind="b", *&Kind="a")].Kind', ['b', 'a']),
+])
+def test_reserved_and_mixed_case_names(query, path, expected):
+    """
+    A table and columns Postgres won't read bare. `kind` is there too,
+    to be read if `Kind` is folded.
+    """
+    r = sqlize(path, driver=query.driver, root='table')
+    text = 'SELECT ' + r.select + ' AS v FROM ' + r.from_
+    if r.where is not None:
+        text = text + ' WHERE ' + r.where
+    sql, args = r.build(text)
+    cte = ('WITH "order"("references", "Kind", kind) AS (VALUES '
+           """('{"n": 7}'::jsonb, 'a', 'x'), ('{"n": 8}'::jsonb, 'b', 'x')) """)
+    assert [row['v'] for row in query(cte + sql, args)] == expected
+
+
+def test_reserved_words_cover_the_servers(query):
+    """
+    Every keyword this server takes for no column or table is quoted.
+    """
+    rows = query("SELECT word FROM pg_get_keywords() WHERE catcode IN ('R', 'T')")
+    words = [row['word'] for row in rows]
+    bare = [w for w in words if dotted.Resolver.build(sqlize(w, driver=query.driver).select)[0] == w]
+    assert words and not bare
+
+
+@pytest.mark.parametrize('key', [
+    '50%', '%s', '%(x)s', '%%', "o'x", "' || 'y", '{x}', 'a{b', 'a,b', 'a"b', 'a\\b',
+    '', 'null', ' a ',
+])
+def test_odd_keys(query, key):
+    """
+    A column and a JSON key of any spelling are read as themselves.
+    """
+    quoted = dotted.quote(key)
+    doc = json.dumps({key: {'v': 1}})
+    column = '"' + (key or 'empty').replace('"', '""') + '"'
+    cte = f'WITH t(doc, {column}) AS (SELECT $DOC$::jsonb, 5) '.replace('{', '{{').replace('}', '}}')
+    if query.driver == 'psycopg2':
+        cte = cte.replace('%', '%%')
+        doc = doc.replace('%', '%%')
+    literal = "'" + doc.replace("'", "''").replace('{', '{{').replace('}', '}}') + "'"
+    cte = cte.replace('$DOC$', literal)
+    r = sqlize(f'doc.{quoted}.v = 1', driver=query.driver)
+    sql, args = r.build(cte + 'SELECT (' + r.value + ')::text AS v FROM t WHERE ' + r.where)
+    assert [row['v'] for row in query(sql, args)] == ['1']
+    r = sqlize(f"{dotted.quote(key or 'empty')} = 5", driver=query.driver)
+    sql, args = r.build(cte + 'SELECT ' + r.select + ' AS v FROM t WHERE ' + r.where)
+    assert [row['v'] for row in query(sql, args)] == [5]
+
+
 # ---------------- value: the read as jsonb ----------------
 
 @pytest.mark.parametrize('path', ['doc.a', 'doc.l[0]', 'doc.l[-1]', 'doc.a[0]', 'doc.$$(doc.k)'])

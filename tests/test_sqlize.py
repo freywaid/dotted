@@ -984,6 +984,118 @@ def test_quoted_column_with_special_chars():
     assert Resolver.build(r.select) == ('"user data" #>> \'{name}\'', {})
 
 
+@pytest.mark.parametrize('path, root, field, sql', [
+    ('references.n', 'column', 'select', '"references" #>> \'{n}\''),
+    ('references.n', 'column', 'value', '"references" #> \'{n}\''),
+    ('order', 'column', 'select', '"order"'),
+    ('left', 'column', 'select', '"left"'),
+    ('Mixed.a', 'column', 'value', '"Mixed" #> \'{a}\''),
+    ('order[*]', 'table', 'from_', '"order"'),
+    ('public.Order[*]', 'table', 'from_', 'public."Order"'),
+    ('t[*&order=1]', 'table', 'where', '"order" = :_p1'),
+    ('t[*&Kind="a"]', 'table', 'where', '"Kind" = :_p1'),
+    ('order[(*&a=1, *&b=2)]', 'table', 'from_',
+     '((SELECT * FROM "order" WHERE a = :_p1) UNION ALL '
+     '(SELECT * FROM "order" WHERE b = :_p2)) AS "order"'),
+])
+def test_names_postgres_wont_read_bare_are_quoted(path, root, field, sql):
+    """
+    A reserved word doesn't parse bare, and a name with upper case is
+    folded to lower, so both are quoted, wherever the name is written.
+    """
+    assert Resolver.build(getattr(sqlize(path, root=root), field))[0] == sql
+
+
+def test_written_column_is_quoted():
+    """
+    A write's assignment quotes its column as a read does.
+    """
+    assert Resolver.build(sqlize('order').as_update(1)) == ('"order" = :_p1', {'_p1': 1})
+
+
+@pytest.mark.parametrize('name', ['name', 'value', 'time', 'timestamp', 'values', 'row', '_a1'])
+def test_names_postgres_reads_bare_stay_bare(name):
+    """
+    A keyword Postgres takes as a column isn't quoted.
+    """
+    assert Resolver.build(sqlize(name).select) == (name, {})
+
+
+def test_quoted_column_with_braces():
+    """
+    A name's braces aren't the format string's.
+    """
+    r = sqlize("'{x}' = 1")
+    assert Resolver.build(r.where) == ('"{x}" = :_p1', {'_p1': 1})
+
+
+# ---------------- escaping a path's keys ----------------
+
+@pytest.mark.parametrize('path, sql', [
+    ("doc.'o\\'x'", "doc #>> '{o''x}'"),
+    ("doc.'\\' || secret || \\''", "doc #>> '{'' || secret || ''}'"),
+    ("doc.'{x}'", 'doc #>> \'{"{x}"}\''),
+    ("doc.'a{b'", 'doc #>> \'{"a{b"}\''),
+    ("doc.''", 'doc #>> \'{""}\''),
+    ("doc.null", 'doc #>> \'{"null"}\''),
+    ("doc.' a '", 'doc #>> \'{" a "}\''),
+    ("doc.'a b'", "doc #>> '{a b}'"),
+])
+def test_json_key_is_escaped(path, sql):
+    """
+    A key inside a JSON path stays that key: it ends neither the SQL
+    string nor the array, and is neither a marker nor null.
+    """
+    assert Resolver.build(sqlize(path).select) == (sql, {})
+
+
+@pytest.mark.parametrize('paramstyle', PARAMSTYLES)
+@pytest.mark.parametrize('path, field, text', [
+    ("'50%'.n", 'select', '"50%" #>> \'{n}\''),
+    ("doc.'50%'", 'select', "doc #>> '{50%}'"),
+    ("doc[0].'%s'", 'value', "-> '%s'"),
+    ("'50%'[*]", 'from_', '"50%"'),
+])
+def test_percent_in_a_name(paramstyle, path, field, text):
+    """
+    A name's `%` is doubled only where the placeholders start with one.
+    """
+    root = 'table' if field == 'from_' else 'column'
+    sql, _ = Resolver.build(getattr(sqlize(path, root=root), field), paramstyle=paramstyle)
+    if paramstyle in ('pyformat', 'format'):
+        text = text.replace('%', '%%')
+    assert text in sql
+    assert sql.count('%') == text.count('%')
+
+
+def test_percent_in_the_callers_sql_stays():
+    """
+    The caller's own SQL, composed or `Raw`, is left as written, so a
+    placeholder of theirs stays one.
+    """
+    r = sqlize("doc.'50%' = $(v)", driver='psycopg2')
+    sql, _ = r.build('id = %(id)s AND ' + r.where, v=Raw('%(mine)s'))
+    assert sql.startswith('id = %(id)s AND ')
+    assert '%(mine)s' in sql
+    assert "'{50%%}'" in sql
+
+
+def test_percent_is_no_marker_of_a_binding():
+    """
+    `markers()` lists what is bound, not a literal `%`.
+    """
+    r = sqlize("'50%' = 1")
+    assert r.where.markers() == ['_p1']
+
+
+def test_raw_written_with_braces():
+    """
+    A `Raw` written by `as_update` keeps its braces.
+    """
+    r = sqlize('doc')
+    assert Resolver.build(r.as_update(Raw("'{}'::jsonb"))) == ("doc = '{}'::jsonb", {})
+
+
 # ---------------- dollar-numeric output shape ----------------
 
 def test_dollar_numeric_simple():

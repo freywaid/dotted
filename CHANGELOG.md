@@ -3,6 +3,25 @@
 All notable changes to `dotted` are recorded here. Versions prior to
 the ones listed are omitted — browse git history for earlier entries.
 
+## [Unreleased]
+
+### Fixed
+- `sqlize` quotes a column's or table's name that Postgres wouldn't read
+  bare: a reserved word (`order`, `references`), which didn't parse, and
+  one with upper case, which was folded to lower. A path that relied on
+  the folding, `Status` for a column `status`, must now spell the name
+  as it is (#89).
+- **Security**: a key with a `'` in it, inside a JSON column
+  (`doc."o'x"`), wasn't escaped in `sqlize`'s `#>` paths, so a path built
+  from untrusted input could inject SQL. It is escaped now.
+- A `%` in a column, table or key name is written `%%` for psycopg2 and
+  psycopg, which took it for a placeholder. SQL you add to a fragment,
+  and a `Raw`, is left as written.
+- A name or key with a brace in it no longer raises, nor does a `Raw`
+  with one in `as_update`.
+- An empty key, `null`, and one with outer spaces are read as those keys
+  inside a JSON column.
+
 ## [0.58.2]
 
 ### Fixed

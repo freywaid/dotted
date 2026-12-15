@@ -49,14 +49,29 @@ def _marker(name):
     return '{' + name + '}'
 
 
+# the marker of a literal `%`, which no binding has: under a paramstyle
+# whose placeholders start with `%` it is written `%%`
+_PERCENT = '%'
+
+_PERCENT_PARAMSTYLES = ('pyformat', 'format')
+
+
 def _escape_braces(s):
     """
-    Escape literal `{` and `}` in a string for inclusion in an SQL
-    fragment's text. Needed wherever emitted SQL contains literal
-    brace constructs (e.g. Postgres JSONB path arrays `'{a,b,c}'`)
-    that would otherwise be mistaken for format placeholders.
+    Double the braces of SQL for a fragment's text, so they aren't a
+    marker's.
     """
     return s.replace('{', '{{').replace('}', '}}')
+
+
+def _escape_text(s):
+    """
+    Escape a name or literal for a fragment's text: its braces, and a
+    `%` as a marker of its own, so it is written as the paramstyle
+    needs. A caller's own SQL keeps its `%`, which may start a
+    placeholder.
+    """
+    return _escape_braces(s).replace('%', _marker(_PERCENT))
 
 
 def _with_cast_spec(marker):
@@ -346,12 +361,13 @@ class SQLFragment:
 
     def markers(self):
         """
-        Yield marker names in occurrence order (duplicates included).
+        Yield marker names in occurrence order (duplicates included),
+        a literal `%`'s left out.
         """
         return [name for _, name, _, _ in _FORMATTER.parse(self.text)
-                if name is not None]
+                if name is not None and name != _PERCENT]
 
-    def substitute(self, replacer):
+    def substitute(self, replacer, percent='%'):
         """
         Return self.text with every `{marker}` replaced by the return
         value of `replacer(marker_name, spec)` where `spec` is the
@@ -361,7 +377,8 @@ class SQLFragment:
         is responsible for tracking per-marker values externally.
         Literal braces in the fragment (doubled as `{{` / `}}`) are
         unescaped to single braces in the output, per Python format-
-        string rules.
+        string rules. A literal `%`, marked `{%}`, is written as
+        `percent`.
 
         `replacer(name, spec)` is called **once per occurrence**, in
         source order. Callers that want back-referencing semantics
@@ -371,8 +388,12 @@ class SQLFragment:
         parts = []
         for literal, name, spec, _ in _FORMATTER.parse(self.text):
             parts.append(literal)
-            if name is not None:
-                parts.append(replacer(name, spec or None))
+            if name is None:
+                continue
+            if name == _PERCENT:
+                parts.append(percent)
+                continue
+            parts.append(replacer(name, spec or None))
         return ''.join(parts)
 
 
@@ -549,6 +570,10 @@ class Resolver(collections.abc.Mapping):
           - paramstyle='dollar-numeric' / 'numeric' → (text, list)
           - paramstyle='qmark' / 'format' → (text, list)
 
+        Under 'pyformat' / 'format' a `%` in a path's own names is
+        written `%%`, which the driver undoes only when it is passed
+        the params, so pass them even when empty.
+
         A binding named for a parameter, `sql` or `paramstyle`, is
         spelled with a trailing `_`: `sql_=1` binds `$(sql)`, and
         `sql__=1` binds `$(sql_)`.
@@ -699,7 +724,8 @@ def _render(sql, paramstyle, cast_fn, bindings):
 
         out_values = out_args
 
-    final = sql.substitute(replacer)
+    percent = '%%' if paramstyle in _PERCENT_PARAMSTYLES else '%'
+    final = sql.substitute(replacer, percent)
 
     if missing:
         raise TranslationError(
@@ -799,18 +825,6 @@ class ParamPool:
         """
         self._pat_counter += 1
         return f'_pat{self._pat_counter}'
-
-
-# ---- Shared identifier helper ---------------------------------------
-
-def _quote_ident(name):
-    """
-    Quote a SQL identifier only when needed. Uses the SQL standard
-    double-quoted form (Postgres, SQLite, and most others).
-    """
-    if _IDENT_RE.fullmatch(name):
-        return name
-    return '"' + name.replace('"', '""') + '"'
 
 
 # ---- sqlize entry point ---------------------------------------------

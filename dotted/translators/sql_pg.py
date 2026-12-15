@@ -28,37 +28,73 @@ from .sql import (
     Resolver,
     ParamPool,
     _FORMATTER,
-    _quote_ident,
+    _escape_braces,
+    _escape_text,
     _register_dialect_cast,
     driver,
 )
+
+
+# ---- Postgres identifiers -------------------------------------------
+
+# a name Postgres reads bare as it is spelled: it folds upper case to lower
+_BARE_IDENT_RE = re.compile(r'[a-z_][a-z0-9_]*')
+
+# The keywords Postgres takes for no column or table unless quoted: its
+# "reserved" and "reserved (can be function or type)" ones, catcode R and
+# T of pg_get_keywords(). Its other keywords are names as they are.
+_RESERVED_WORDS = frozenset("""
+    all analyse analyze and any array as asc asymmetric authorization
+    binary both case cast check collate collation column concurrently
+    constraint create cross current_catalog current_date current_role
+    current_schema current_time current_timestamp current_user default
+    deferrable desc distinct do else end except false fetch for foreign
+    freeze from full grant group having ilike in initially inner
+    intersect into is isnull join lateral leading left like limit
+    localtime localtimestamp natural not notnull null offset on only or
+    order outer overlaps placing primary references returning right
+    select session_user similar some symmetric system_user table
+    tablesample then to trailing true union unique user using variadic
+    verbose when where window with
+""".split())
+
+
+def _quote_ident(name):
+    """
+    A column's or table's name as a Postgres identifier, quoted only
+    where Postgres wouldn't read it bare as that name.
+    """
+    if _BARE_IDENT_RE.fullmatch(name) and name not in _RESERVED_WORDS:
+        return name
+    return '"' + _escape_text(name.replace('"', '""')) + '"'
 
 
 # ---- Postgres path / string literals --------------------------------
 
 def _pg_path_segment(seg):
     """
-    Escape a segment for a Postgres text[] path literal like '{a,b,c}'.
+    Escape a segment for a Postgres text[] path literal like '{a,b,c}',
+    where a bare NULL is null and outer whitespace is dropped.
     """
-    if any(c in seg for c in '",{}\\'):
+    if (seg != seg.strip() or seg.lower() in ('', 'null')
+            or any(c in seg for c in '",{}\\')):
         return '"' + seg.replace('\\', '\\\\').replace('"', '\\"') + '"'
     return seg
 
 
 def _pg_path_array(segments):
     """
-    Render literal segments as a Postgres text[] path literal. Braces
-    are doubled so the result is safe to embed in a format-string
-    SQL fragment (Python format-literal escaping: `{{` → `{`).
+    Render literal segments as a Postgres text[] path literal.
     """
-    return "'{{" + ",".join(_pg_path_segment(s) for s in segments) + "}}'"
+    return _pg_string_literal('{' + ','.join(_pg_path_segment(s) for s in segments) + '}')
 
 
 def _pg_string_literal(s):
     """
-    Render a Python string as a Postgres text literal.
+    Render a Python string as a Postgres text literal, escaped for a
+    fragment's text.
     """
-    return "'" + s.replace("'", "''") + "'"
+    return "'" + _escape_text(s.replace("'", "''")) + "'"
 
 
 # ---- Reading, as dotted reads ---------------------------------------
@@ -986,7 +1022,7 @@ class PostgresMixin(Translator):
         """
         The written `Raw` / `Col`'s SQL.
         """
-        return self._written_raw.sql
+        return _escape_braces(self._written_raw.sql)
 
     # ---- rows of a table search -------------------------------------
 

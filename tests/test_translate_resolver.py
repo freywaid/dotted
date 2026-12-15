@@ -100,7 +100,7 @@ def test_literals_names_the_positions():
     """
     assert where('k="a"', Upper(literals=('filters',))) == ('k = %(_p1)s', {'_p1': 'a'})
     assert where('k="a"', Upper(literals=('guards',))) == ('k = %(_p1)s', {'_p1': 'A'})
-    assert where('k="a"', Upper(literals=('segments',))) == ('K = %(_p1)s', {'_p1': 'a'})
+    assert where('k="a"', Upper(literals=('segments',))) == ('"K" = %(_p1)s', {'_p1': 'a'})
 
 
 def test_filter_key_literal_is_not_offered():

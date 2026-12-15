@@ -3718,6 +3718,14 @@ column alone or a pattern's matches, the two are the same:
     >>> r.build(r.value)
     ("data #> '{user,name}'", [])
 
+A column's or table's name is the one the path spells. It is quoted where
+Postgres wouldn't read it as that name bare: a reserved word, a name with
+upper case, which Postgres folds to lower, or one with other characters:
+
+    >>> r = dotted.sqlize("order.Total", driver='asyncpg')
+    >>> r.build(r.select)
+    ('"order" #>> \'{Total}\'', [])
+
 A guard on a column of a SQL type compares by SQL's own rules for that
 type, but `!=` holds for a NULL, as Python's `None != x` does, and a
 regex fullmatches, as dotted's does:
@@ -3794,7 +3802,16 @@ or `{` matches no array or object, as in dotted. jsonb stores a JSON
 underlying text uses Python format-string syntax with `{name}` markers
 — each marker is resolved to a driver placeholder (`$N` / `%s` / etc.)
 at build time. Literal braces in the SQL (e.g. JSONB path arrays) are
-doubled as `{{`…`}}`.
+doubled as `{{`…`}}`, and a `%` in a name of the path is `{%}`.
+
+Under psycopg2 and psycopg, whose placeholders start with `%`, a path's
+own `%` is built as `%%`. SQL you add, and a `Raw`, is left as you wrote
+it, so there a literal `%` is yours to double. The driver undoes `%%`
+only when it is passed the args, so pass them even when they are empty:
+
+    >>> r = dotted.sqlize("data.'50%'", driver='psycopg2')
+    >>> r.build(r.select)
+    ("data #>> '{50%%}'", {})
 
 Fragments concatenate naturally via `+` / `__radd__`; metadata merges:
 
