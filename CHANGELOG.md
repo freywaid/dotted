@@ -3,7 +3,7 @@
 All notable changes to `dotted` are recorded here. Versions prior to
 the ones listed are omitted — browse git history for earlier entries.
 
-## [Unreleased]
+## [0.58.1]
 
 ### Added
 - `sqlize`'s `r.value` is the path's read as jsonb (`#>`), beside
@@ -11,6 +11,10 @@ the ones listed are omitted — browse git history for earlier entries.
   missing key, stay apart. Where `select` is no text, the two are the
   same. It is a key of the resolver's mapping too, so `dict(r)` has one
   more entry (#88).
+
+### Fixed
+- Published. 0.58.0 never reached PyPI: one of its macOS wheel jobs got
+  no runner. Its changes are in this release.
 
 ## [0.58.0]
 
