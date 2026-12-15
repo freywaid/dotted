@@ -5,7 +5,7 @@ Public API:
     sqlize             — translate a path into a driver-specific
                          `Resolver` instance. Signature:
                          `sqlize(path, *, driver, bindings=None,
-                          pool=None)`.
+                          pool=None, root='column', resolver=None)`.
     Resolver           — base class + container; driver subclasses
                          (registered via `@driver`) carry paramstyle
                          / cast knobs and live in the dialect module.
@@ -17,7 +17,8 @@ Public API:
                          fragments don't have marker collisions.
     sparkize           — translate a path into a flavor-specific
                          `SparkResolver`. Signature:
-                         `sparkize(path, *, flavor, bindings=None)`.
+                         `sparkize(path, *, flavor, bindings=None,
+                          root='column', resolver=None)`.
     SparkResolver      — its base class + container.
     ColumnFragment     — a deferred Spark Column.
     TranslationError   — raised on unsupported paths or malformed

@@ -274,7 +274,10 @@ class AccessOp(SimpleOp):
         """
         Resolve $N in the inner match op.
         """
-        new_op = self.op.resolve(bindings, partial)
+        if isinstance(bindings, base.Ahead):
+            new_op = bindings.matcher(self.op) if self._offered(bindings) else self.op
+        else:
+            new_op = self.op.resolve(bindings, partial)
         if new_op is self.op:
             return self
         return self.__class__(new_op)
@@ -1135,11 +1138,16 @@ class Slice(SimpleOp):
         """
         Resolve $N in the bounds.
         """
-        if not self.is_template():
+        ahead = isinstance(bindings, base.Ahead) and self.is_reference()
+        if not ahead and not self.is_template():
             return self
         args = []
         for a in self.args:
-            r = a.resolve(bindings, partial) if isinstance(a, matchers.Subst) else a
+            r = a
+            if isinstance(a, matchers.Subst):
+                r = a.resolve(bindings, partial)
+            elif ahead and isinstance(a, matchers.Reference):
+                r = bindings.matcher(a)
             # a resolved substitution is a ResolvedValue; the bound is its value
             args.append(r.value if isinstance(r, matchers.ResolvedValue) else r)
         return self.concrete(slice(*args))

@@ -605,7 +605,7 @@ class ValueGuard(Wrap):
         Resolve $N in inner, guard, and transforms.
         """
         new_inner = self.inner.resolve(bindings, partial)
-        new_guard = self.guard.resolve(bindings, partial) if hasattr(self.guard, 'resolve') else self.guard
+        new_guard = base.resolved(self.guard, bindings, partial, 'guards')
         new_transforms = tuple(
             t.resolve(bindings, partial) for t in self.guard_transforms)
         if (new_inner is self.inner and new_guard is self.guard

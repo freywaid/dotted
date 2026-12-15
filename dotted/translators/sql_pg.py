@@ -1840,6 +1840,9 @@ class _Compared(Hooks):
         b = _json_spec(t._hoist_subst(val.value))
         return t._bound(b, lambda x: t._compared_jsonb(j, pred, x))
 
+    def unresolved(self, val, t, j, pred):
+        return 'FALSE'
+
     def regex(self, val, t, j, pred):
         if pred is predicates.EQ:
             return t._fullmatches(j, val.args[0])
@@ -1867,6 +1870,9 @@ class _ScalarPredicate(Hooks):
 
     def subst(self, val, t, lhs, pred):
         return self._compared(lhs, pred, t._hoist_subst(val.value))
+
+    def unresolved(self, val, t, lhs, pred):
+        return 'FALSE'
 
     def none_value(self, val, t, lhs, pred):
         if pred is predicates.EQ:

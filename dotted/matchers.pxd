@@ -91,5 +91,9 @@ cdef class ResolvedValue(Const):
     pass
 
 
+cdef class Unresolved(MatchOp):
+    pass
+
+
 cdef class Concat(MatchOp):
     cdef public tuple _parts

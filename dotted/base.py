@@ -299,6 +299,8 @@ class Resolver:
             return ref.resolve_parts(settings, node, parents)
         if not ref.is_reference():
             return ref.value
+        if type(settings.root) is Unread:
+            return Unread(ref)
         from .api import get
         d = ref.depth
         if d == 0:
@@ -403,6 +405,123 @@ class Settings:
 # For a traversal method called on its own, outside any traversal: no root,
 # not strict, parents not tracked.
 SETTINGS = Settings(None)
+
+
+class UnreadError(Exception):
+    """
+    A path resolved ahead of any traversal (see Ahead) needs what only a
+    traversal has, or has a segment that resolves to nothing.
+    """
+
+
+def _refused(self, *args, **kwargs):
+    raise UnreadError('a resolver needs the data a path traverses, and there is none yet')
+
+
+class Unread:
+    """
+    The data of a traversal that has not begun: what a resolver gets as
+    the root, the node and its parents when a path is resolved ahead of
+    one (see Ahead). Anything done with it raises UnreadError. dotted's
+    own reading of a reference there is an Unread too, with the reference
+    as its ref, for a resolver to hand back untouched.
+    """
+    __slots__ = ('ref',)
+
+    def __init__(self, ref=None):
+        self.ref = ref
+
+    __getattribute__ = _refused
+    __call__ = __getitem__ = __contains__ = __iter__ = __len__ = _refused
+    __bool__ = __hash__ = __str__ = __format__ = __int__ = __float__ = __index__ = _refused
+    __eq__ = __ne__ = __lt__ = __le__ = __gt__ = __ge__ = _refused
+    __add__ = __radd__ = __sub__ = __rsub__ = __mul__ = __rmul__ = _refused
+    __truediv__ = __rtruediv__ = __floordiv__ = __rfloordiv__ = _refused
+    __mod__ = __rmod__ = __neg__ = __and__ = __rand__ = __or__ = __ror__ = _refused
+
+
+class Deferred(Exception):
+    """
+    A resolver left ref to dotted's own reading, which waits for the data.
+    """
+    def __init__(self, ref):
+        super().__init__(ref)
+        self.ref = ref
+
+
+class Ahead(Settings):
+    """
+    The settings for resolving a path with no object to traverse, as a
+    translation does. Handed to an op's resolve() in the place of
+    bindings, it puts a resolver's answers where a traversal would ask for
+    them. A reference the resolver leaves to dotted stays in the path.
+    """
+
+    def __init__(self, resolver=None):
+        super().__init__(Unread(), resolver=resolver)
+
+    def resolve(self, ref, node=None, parents=()):
+        """
+        The resolver's answer for ref. Raises Deferred where that is
+        dotted's own reading of a reference.
+        """
+        val = self.resolving().resolve(ref, self, self.root, self.root)
+        if type(val) is not Unread:
+            return val
+        ref = object.__getattribute__(val, 'ref')
+        if ref is None:
+            _refused(val)
+        raise Deferred(ref)
+
+    def _deferred(self, op, ref):
+        """
+        What stays in op's place when ref waits for the data: ref, or all
+        of op where ref is only a part of it.
+        """
+        return ref if isinstance(op, (matchers.Const, matchers.Reference)) else op
+
+    def value(self, op, position):
+        """
+        What a guard or filter value compares with (see
+        results.guard_matcher), Unresolved when it does not resolve.
+        """
+        if hasattr(op, 'is_template') and op.is_template():
+            return op
+        from .results import guard_matcher
+        try:
+            found = guard_matcher(op, self, position=position)
+        except UnresolvedReference:
+            return matchers.Unresolved()
+        except Deferred as e:
+            return self._deferred(op, e.ref)
+        return matchers.ResolvedValue(found.value) if type(found) is matchers.Const else found
+
+    def matcher(self, op):
+        """
+        The match op a reference or plain token in a segment stands for.
+        """
+        if op.is_template():
+            return op
+        try:
+            val = self.resolve(op)
+        except Deferred as e:
+            return self._deferred(op, e.ref)
+        except KeyError:
+            raise UnreadError(f'{op} in a path does not resolve') from None
+        if op.is_pattern():
+            raise UnreadError(f'{op} in a path is a pattern, which may stand for several keys')
+        return matchers.ResolvedValue(val)
+
+
+def resolved(op, bindings, partial, position):
+    """
+    op, the value of a guard or filter (position 'guards' or 'filters'),
+    with its substitutions resolved against bindings, or as a resolver
+    answers it when bindings is an Ahead.
+    """
+    if isinstance(bindings, Ahead):
+        return bindings.value(op, position)
+    return op.resolve(bindings, partial) if hasattr(op, 'resolve') else op
 
 
 class UnresolvedReference(KeyError):

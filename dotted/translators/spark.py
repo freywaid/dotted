@@ -18,7 +18,6 @@ Column. `import dotted` never needs pyspark.
 import collections.abc
 import operator
 
-from ..api import parse
 from . import core
 from .core import TranslationError
 
@@ -374,7 +373,7 @@ def _check_bindings(unbound, bindings):
         )
 
 
-def sparkize(path, *, flavor, bindings=None, root='column'):
+def sparkize(path, *, flavor, bindings=None, root='column', resolver=None):
     """
     Translate a dotted path into a flavor-specific `SparkResolver`
     carrying deferred Spark Column fragments.
@@ -397,6 +396,14 @@ def sparkize(path, *, flavor, bindings=None, root='column'):
                    `r.table`, `r.offset` and `r.limit` carry the plain
                    values. A path that starts with a row step searches
                    an unnamed one under either root.
+        resolver — optional `dotted.ReferenceResolver`, the process
+                   default when omitted. It answers here what it
+                   answers for `get`: references, the tokens its
+                   `literals` ask for, `lex` and `fold`. There is no
+                   data yet, so one that reads the root, a node or its
+                   parents raises `TranslationError`; a reference it
+                   leaves to `super().resolve()` translates as
+                   dotted's own.
 
     Columns are native Spark types: the first path segment is the
     column, further segments reach into structs, maps and arrays.
@@ -417,7 +424,7 @@ def sparkize(path, *, flavor, bindings=None, root='column'):
             f'unknown flavor: {flavor!r}. '
             f'registered: {sorted(_FLAVORS)}'
         )
-    parsed = parse(path, bindings=bindings, partial=True)
+    parsed = core.resolved_path(path, bindings, resolver)
     r = cls()
     r.translate(parsed.ops, root=root)
     return r

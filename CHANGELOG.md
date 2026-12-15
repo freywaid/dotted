@@ -3,6 +3,19 @@
 All notable changes to `dotted` are recorded here. Versions prior to
 the ones listed are omitted — browse git history for earlier entries.
 
+## [Unreleased]
+
+### Added
+- `sqlize` and `sparkize` take `resolver=`, and heed `set_resolver()`: a
+  `ReferenceResolver` answers there what it answers in `get`, references,
+  `literals`, `lex()` and `fold()` alike. One that needs the data being
+  traversed raises `TranslationError` (#87).
+
+### Fixed
+- A `sqlize` guard or filter on a column whose binding is `None` at
+  sqlize time is `IS NULL` (`IS NOT NULL` for `!=`), as a written `None`
+  is. It was `= NULL`, which matches nothing.
+
 ## [0.57.7]
 
 ### Fixed

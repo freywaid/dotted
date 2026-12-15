@@ -73,13 +73,14 @@ flavor's `translate()`.
 import functools
 
 from .. import access
+from .. import api
 from .. import base
 from .. import engine
+from .. import filters
 from .. import groups as _groups
 from .. import matchers
 from .. import predicates
 from .. import wrappers
-from ..api import parse
 
 
 # what a path's first segment is: a column of the row, or a table
@@ -320,6 +321,22 @@ def _slice_window(op):
     return start, max(stop - (start or 0), 0)
 
 
+def resolved_path(path, bindings=None, resolver=None):
+    """
+    The path a translation reads: parsed, its substitutions resolved
+    against `bindings`, and whatever `resolver` (a `ReferenceResolver`,
+    the process default when None) answers in a traversal answered here,
+    as `get` would have it. A reference left to dotted's own reading
+    stays in the path.
+    """
+    ops = api._prepare(
+        api.parse(path, bindings=bindings, partial=True, resolver=resolver), resolver)
+    try:
+        return ops.resolve(base.Ahead(resolver), partial=True)
+    except base.UnreadError as e:
+        raise TranslationError(f'{e}: {path}') from None
+
+
 class Hooks:
     """
     How one part of a translation reads each kind of op, matcher and
@@ -455,7 +472,12 @@ class Hooks:
         return self.const(m, *args)
 
     def resolved_value(self, m, *args):
+        if m.value is None:
+            return self.none_value(m, *args)
         return self.const(m, *args)
+
+    def unresolved(self, m, *args):
+        return self.other(m, *args)
 
     def pattern(self, m, *args):
         return self.other(m, *args)
@@ -735,7 +757,7 @@ class _Segment(Hooks):
             raise TranslationError('empty reference path')
         # on `t` itself, so any flavor state stays live across the
         # sub-translation
-        expr = t._translate(parse(m.inner_path, partial=True).ops).get('select')
+        expr = t._translate(resolved_path(m.inner_path).ops).get('select')
         if expr is None:
             raise TranslationError('reference subpath has no select expression')
         return ('expr', expr)
@@ -1465,11 +1487,16 @@ class Translator:
         reaches into the column `data`), its comparison as a guard at
         the end of it.
         """
+        pred = predicates.PRED_OPS[f._eq_str]
+        if pred is predicates.NE and isinstance(f.val, matchers.Unresolved):
+            # `!=` is `=`'s negation, and `=` holds nowhere
+            equal = filters.FilterKeyValue(f.key, f.val)
+            equal.guard_transforms = f.guard_transforms
+            return self._combine_not_true(self._row_comparison(equal))
         head, *rest = self._key_parts(f.key)
         col = self._column(self._name(head, 'column'))
         guard = wrappers.ValueGuard(
-            None, f.val, pred_op=predicates.PRED_OPS[f._eq_str],
-            transforms=f.guard_transforms)
+            None, f.val, pred_op=pred, transforms=f.guard_transforms)
         if not rest:
             return self._scalar_predicate(guard, col)
         prefix = tuple(part.translated(_FILTER_SEGMENT, self) for part in rest)

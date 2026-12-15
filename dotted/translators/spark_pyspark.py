@@ -3602,6 +3602,9 @@ class _Comparison(Hooks):
         name = val.value
         return (lambda node, env: _compared(node, op_str, env[name], env)), {name: name}
 
+    def unresolved(self, val, t, op_str):
+        return (lambda node, env: False), {}
+
     def regex(self, val, t, op_str):
         pattern = val.args[0]
         _java_regex(pattern)

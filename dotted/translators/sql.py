@@ -27,7 +27,6 @@ import json
 import re
 import string as _string
 
-from ..api import parse
 from . import core
 from .core import TranslationError
 
@@ -812,7 +811,7 @@ def _quote_ident(name):
 
 # ---- sqlize entry point ---------------------------------------------
 
-def sqlize(path, *, driver, bindings=None, pool=None, root='column'):
+def sqlize(path, *, driver, bindings=None, pool=None, root='column', resolver=None):
     """
     Translate a dotted path into a driver-specific `Resolver` instance
     carrying paramstyle-neutral SQL fragments.
@@ -842,6 +841,14 @@ def sqlize(path, *, driver, bindings=None, pool=None, root='column'):
                    `r.limit` carry the plain values. A
                    path that starts with a row step searches an
                    unnamed table under either root.
+        resolver — optional `dotted.ReferenceResolver`, the process
+                   default when omitted. It answers here what it
+                   answers for `get`: references, the tokens its
+                   `literals` ask for, `lex` and `fold`. There is no
+                   data yet, so one that reads the root, a node or its
+                   parents raises `TranslationError`; a reference it
+                   leaves to `super().resolve()` translates as
+                   dotted's own.
 
     The driver picks both the SQL flavor (via the class's flavor
     mixin, e.g. `PostgresMixin`) and the build-time rendering behavior
@@ -865,7 +872,7 @@ def sqlize(path, *, driver, bindings=None, pool=None, root='column'):
             f'unknown driver: {driver!r}. '
             f'registered: {sorted(_DRIVERS)}'
         )
-    parsed = parse(path, bindings=bindings, partial=True)
+    parsed = core.resolved_path(path, bindings, resolver)
     r = cls()
     r.translate(parsed.ops, pool=pool, root=root)
     return r

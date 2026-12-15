@@ -489,6 +489,18 @@ class ResolvedValue(Const):
         return str(self.value)
 
 
+class Unresolved(MatchOp):
+    """
+    A guard or filter value that resolves to nothing, in a path resolved
+    ahead of a traversal (see base.Ahead): no comparison with it holds.
+    """
+    def translated(self, translation, *args):
+        return translation.unresolved(self, *args)
+
+    def matches(self, vals):
+        return iter(())
+
+
 ConcatPart = namedtuple('ConcatPart', ['op', 'transforms'])
 
 
@@ -611,7 +623,7 @@ class Concat(MatchOp):
         per-part transforms, reduce with +.
         """
         vals = []
-        below = (node,) + tuple(parents)
+        below = parents if type(parents) is base.Unread else (node,) + tuple(parents)
         for p in self._parts:
             if p.op.is_reference():
                 v = settings.resolve(p.op, node, parents)

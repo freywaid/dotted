@@ -3861,6 +3861,22 @@ Absolute-root references (`$$(path)`) map to dynamic JSON key lookups
 Relative references (`^`) and parent references (`^^+`) are not
 supported yet.
 
+A [custom resolver](#custom-resolvers), passed as `resolver=` or set with
+`set_resolver`, answers here what it answers in `get`: a reference it
+reads from its own store, or a token its `literals` ask for, is hoisted as
+its value. With `Sigils` from that section:
+
+    >>> r = dotted.sqlize('users[*&name=$sel].age', driver='asyncpg', root='table',
+    ...                   resolver=Sigils({'$sel': 'bob'}))
+    >>> r.build(r.where)
+    ('name = $1', ['bob'])
+
+There is no data at translation time. A reference the resolver hands to
+`super().resolve()` translates as dotted's own, above; one that reads the
+root, the node or its parents itself raises `TranslationError`. A guard or
+filter value that does not resolve matches nothing, as in `get`, while a
+path segment that does not, or that resolves to several keys, raises.
+
 ### Pattern paths
 
 A path with a wildcard (`*`, `[*]`), `**`, a filter (`[pred]`,
@@ -4234,7 +4250,7 @@ A `SQLFragment` carries:
 
 ### API reference
 
-`dotted.sqlize(path, *, driver, bindings=None, root='column')`
+`dotted.sqlize(path, *, driver, bindings=None, pool=None, root='column', resolver=None)`
 
 - `path` — dotted path string or pre-parsed result.
 - `driver` — **required**. Name of a registered driver
@@ -4245,6 +4261,8 @@ A `SQLFragment` carries:
   included.
 - `root` — `'column'` (default): the first segment is a column.
   `'table'`: a [table search](#sqlize-table-search).
+- `resolver` — a [custom resolver](#custom-resolvers), the process default
+  when omitted.
 
 `r.build(sql, **bindings)`
 
@@ -4556,7 +4574,7 @@ Not yet supported (`TranslationError`):
 
 ### API reference
 
-`dotted.sparkize(path, *, flavor, bindings=None, root='column')`
+`dotted.sparkize(path, *, flavor, bindings=None, root='column', resolver=None)`
 
 - `path` — dotted path string or pre-parsed result.
 - `flavor` — **required**. Name of a registered flavor (`'pyspark'`).
@@ -4567,6 +4585,7 @@ Not yet supported (`TranslationError`):
   included, but for one at a read's head, which `build` may bind.
 - `root` — `'column'` (default): the first segment is a column.
   `'table'`: a [table search](#sparkize-table-search).
+- `resolver` — a [custom resolver](#custom-resolvers), as for `sqlize`.
 
 `r.build(fragment, schema=None, typed=False, **bindings)`
 

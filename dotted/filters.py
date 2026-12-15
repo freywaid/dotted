@@ -236,12 +236,22 @@ class FilterKey(base.MatchOp):
         """
         Resolve $N in each part.
         """
-        new_parts = tuple(
-            p.resolve(bindings, partial) if hasattr(p, 'resolve') else p
-            for p in self.parts)
+        new_parts = tuple([self._resolved_part(p, bindings, partial) for p in self.parts])
         if all(np is op for np, op in zip(new_parts, self.parts)):
             return self
         return FilterKey(*new_parts)
+
+    def _resolved_part(self, part, bindings, partial):
+        """
+        A part with its $N resolved. A resolver is asked only for a
+        reference, not offered a plain part (see _get_values).
+        """
+        if isinstance(bindings, base.Ahead):
+            if isinstance(part, base.MatchOp):
+                return bindings.matcher(part) if part.is_reference() else part
+            if isinstance(part, Slot) and not part.is_reference():
+                return part
+        return part.resolve(bindings, partial) if hasattr(part, 'resolve') else part
 
 
 class FilterKeyValue(FilterOp):
@@ -370,7 +380,7 @@ class FilterKeyValue(FilterOp):
         Resolve $N in key, val, and transforms.
         """
         new_key = self.key.resolve(bindings, partial) if hasattr(self.key, 'resolve') else self.key
-        new_val = self.val.resolve(bindings, partial) if hasattr(self.val, 'resolve') else self.val
+        new_val = base.resolved(self.val, bindings, partial, 'filters')
         new_transforms = tuple(
             t.resolve(bindings, partial) for t in self.guard_transforms)
         if (new_key is self.key and new_val is self.val
