@@ -83,7 +83,7 @@ include = ["dotted*"]
 
 [tool.cibuildwheel]
 # Compiled wheels for CPython 3.11-3.15 (the versions are listed in the
-# publish workflow, one job each); everything else installs the pure wheel.
+# publish workflow's matrix); everything else installs the pure wheel.
 # PyPy needs no skip: cibuildwheel builds it only where `enable` asks.
 test-requires = "pytest"
 test-command = "python -c \"import dotted; assert dotted.native.active(), 'the compiled engine did not load'\" && pytest {project}/tests -q -p no:cacheprovider --import-mode=importlib"

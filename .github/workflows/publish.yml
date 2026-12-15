@@ -65,22 +65,29 @@ jobs:
   # Wheels with the compiled engine, one job per Python version and
   # platform so they build in parallel (see [tool.cibuildwheel] in
   # pyproject.toml). Each is tested on the Python it was built for.
+  # macOS runners are scarce, and every job waits for its own, so macOS
+  # builds its wheels in two jobs: a Mac wheel takes about a minute, so
+  # they still finish with the other platforms'.
   wheels:
     needs: test
     strategy:
       fail-fast: false
       matrix:
-        # Jobs queue in matrix order. macOS leads so its jobs take the
-        # first free slots when the run exceeds the account's concurrent
-        # job limit.
-        os: [macos-15, ubuntu-latest, ubuntu-24.04-arm, windows-latest]
+        os: [ubuntu-latest, ubuntu-24.04-arm, windows-latest]
         python: [cp311, cp312, cp313, cp314, cp315]
+        include:
+          - os: macos-15
+            python: cp311-cp313
+            build: cp311-* cp312-* cp313-*
+          - os: macos-15
+            python: cp314-cp315
+            build: cp314-* cp315-*
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
       - uses: pypa/cibuildwheel@v4.3
         env:
-          CIBW_BUILD: ${{ matrix.python }}-*
+          CIBW_BUILD: ${{ matrix.build || format('{0}-*', matrix.python) }}
       - uses: actions/upload-artifact@v7
         with:
           name: dist-${{ matrix.os }}-${{ matrix.python }}
