@@ -394,6 +394,9 @@ class Resolver(collections.abc.Mapping):
     Instance attributes — populated by `translate()`:
 
         select  : SQLFragment | None  — extraction expression
+        value   : SQLFragment | None  — the same read as its JSON
+                                        value, where `select` is its
+                                        text; else `select`
         where   : SQLFragment | None  — predicate (WHERE-style filter)
         from_   : SQLFragment | None  — a table search's FROM: the
                                         table, or the rows a group
@@ -415,12 +418,12 @@ class Resolver(collections.abc.Mapping):
     attributes:
 
         r['where']                 # same as r.where
-        list(r.keys())             # ['select', 'where', 'lateral']
+        list(r.keys())             # ['select', 'value', 'where', 'lateral']
         'lateral' in r             # True if the path produced a lateral
         dict(r)                    # {name: fragment} for present ones
 
-    Only fragment attributes (`select`, `where`, `from_`, `lateral`)
-    are exposed via the Mapping; classvar knobs (`driver`, `paramstyle`,
+    Only fragment attributes (`select`, `value`, `where`, `from_`,
+    `lateral`) are exposed via the Mapping; classvar knobs (`driver`, `paramstyle`,
     `cast`), `unbound` and the table search's `table`, `offset`,
     `limit` are reached as plain attributes.
 
@@ -439,16 +442,17 @@ class Resolver(collections.abc.Mapping):
     paramstyle = None     # set by driver subclass
     cast       = False    # set by driver subclass
 
-    _FRAGMENT_KEYS = ('select', 'where', 'from_', 'lateral')
+    _FRAGMENT_KEYS = ('select', 'value', 'where', 'from_', 'lateral')
 
     _PLAIN_KEYS = ('table', 'offset', 'limit')
 
-    __slots__ = ('select', 'where', 'from_', 'lateral', 'unbound',
+    __slots__ = ('select', 'value', 'where', 'from_', 'lateral', 'unbound',
                  'table', 'offset', 'limit', '_state')
 
     def __init__(self, select=None, where=None, from_=None, lateral=None,
-                 unbound=None, table=None, offset=None, limit=None):
+                 unbound=None, table=None, offset=None, limit=None, value=None):
         self.select = select
+        self.value = value
         self.where = where
         self.from_ = from_
         self.lateral = lateral

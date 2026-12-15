@@ -26,7 +26,10 @@ parametrized `query` fixture. The driver determines the paramstyle
 `Resolver.build` emits (`dollar-numeric` for asyncpg, `pyformat` for
 psycopg2) so both SQL shapes get exercised against real Postgres.
 """
+import json
+
 import pytest
+import dotted
 from dotted import sqlize
 
 
@@ -539,3 +542,31 @@ def test_row_step_group(query, path, expected):
     step doesn't reach, id=7's NULL age among them.
     """
     assert _search_ids(query, path) == expected
+
+
+# ---------------- value: the read as jsonb ----------------
+
+@pytest.mark.parametrize('path', ['doc.a', 'doc.l[0]', 'doc.l[-1]', 'doc.a[0]', 'doc.$$(doc.k)'])
+def test_value_reads_what_get_does(query, path):
+    """
+    `value` keeps a string from what it spells, and null from a key that
+    is missing, which is SQL's NULL.
+    """
+    docs = [{'a': a, 'l': [a, 1], 'k': 'a'} for a in (
+        False, 'false', 2, '2', 2.5, None, 'null', '', [1, '1'], {'x': None})]
+    docs += [{'l': [], 'k': 'a'}, {'l': 'xy', 'k': 'b'}]
+    r = sqlize(path, driver=query.driver)
+    missing = object()
+    for doc in docs:
+        literal = json.dumps(doc)
+        sql, args = r.build('SELECT (' + r.value + ')::text AS v '
+                            f"FROM (SELECT '{literal}'::jsonb AS doc".replace('{', '{{').replace('}', '}}')
+                            + ') AS t')
+        got = query(sql, args)[0]['v']
+        want = dotted.get({'doc': doc}, path, default=missing)
+        if want is missing:
+            assert got is None, doc
+            continue
+        assert got is not None, doc
+        got = json.loads(got)
+        assert (got, type(got)) == (want, type(want)), doc

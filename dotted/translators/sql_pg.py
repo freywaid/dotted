@@ -474,8 +474,8 @@ class PostgresMixin(Translator):
 
     def translate(self, ops, pool=None, root='column'):
         """
-        Walk the parsed ops tree; populate `self.select`, `self.where`,
-        `self.from_`, `self.unbound` with the rendered SQLFragments,
+        Walk the parsed ops tree; populate `self.select`, `self.value`,
+        `self.where`, `self.from_`, `self.unbound` with the rendered SQLFragments,
         and a table search's plain `self.table`, `self.offset`,
         `self.limit`.
 
@@ -498,6 +498,8 @@ class PostgresMixin(Translator):
         self._root = root
         self._pool = state
         self.select = self._pool_fragment(raw.get('select'))
+        # only a plain path's select is text: any other is the value already
+        self.value = self._pool_fragment(raw.get('value', raw.get('select')))
         self.where = self._pool_fragment(raw.get('where'))
         self.from_ = self._pool_fragment(raw.get('from'))
         self.lateral = self._pool_fragment(raw.get('lateral'))
@@ -591,6 +593,13 @@ class PostgresMixin(Translator):
         empty one.
         """
         return self._path_expr(col_ident, prefix, text=bool(prefix))
+
+    def _read(self, col_ident, prefix):
+        """
+        The `select`, text, and the same read as jsonb, `value`.
+        """
+        return dict(super()._read(col_ident, prefix),
+                    value=self._path_expr(col_ident, prefix, text=False))
 
     def _nested_predicate(self, guard_op, col_ident, prefix):
         """

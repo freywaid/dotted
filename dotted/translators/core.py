@@ -636,8 +636,7 @@ class _Walk(Hooks):
         if rest:
             raise TranslationError('path continues after value guard')
         full = prefix + (t._segment(op.inner),)
-        return {'select': t._select_expr(col, full),
-                'where': t._nested_predicate(op, col, full)}
+        return dict(t._read(col, full), where=t._nested_predicate(op, col, full))
 
     def group(self, op, kind, branches, cuts, softs, t, col, prefix, rest):
         if not op.is_pattern():
@@ -1528,7 +1527,7 @@ class Translator:
         read at its node.
         """
         if not ops:
-            return {'select': self._select_expr(col, prefix)}
+            return self._read(col, prefix)
         lead = next((o for o in ops if _op_is_pattern_like(o)), None)
         if lead is not None and not isinstance(lead, _groups.OpGroup):
             return self._patterned(col, prefix, ops)
@@ -1814,6 +1813,13 @@ class Translator:
         `col` (an empty prefix is the column itself).
         """
         raise NotImplementedError
+
+    def _read(self, col, prefix):
+        """
+        The fragments that read `prefix` inside `col`. A flavor with
+        more than one form of the value adds the others.
+        """
+        return {'select': self._select_expr(col, prefix)}
 
     def _scalar_predicate(self, guard_op, col):
         """

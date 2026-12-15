@@ -3710,6 +3710,14 @@ search](#sqlize-table-search) instead.)
     >>> r.build(r.select)
     ("data #>> '{user,name}'", [])
 
+`r.select` is the value's text, in which `false` and `"false"` are one, as
+are `null` and a missing key. `r.value` is the same read as jsonb, which
+keeps what `get` tells apart. For a path whose `select` is no text, a
+column alone or a pattern's matches, the two are the same:
+
+    >>> r.build(r.value)
+    ("data #> '{user,name}'", [])
+
 A guard on a column of a SQL type compares by SQL's own rules for that
 type, but `!=` holds for a NULL, as Python's `None != x` does, and a
 regex fullmatches, as dotted's does:
@@ -4055,7 +4063,7 @@ With nothing after the row step, `select` is `*`. Everything before
 it is the table's name, taken whole:
 
     >>> dotted.sqlize('public.books[0]', driver='asyncpg', root='table')
-    AsyncPGResolver(driver='asyncpg', select='*', from_='public.books', table='public.books', offset=0, limit=1)
+    AsyncPGResolver(driver='asyncpg', select='*', value='*', from_='public.books', table='public.books', offset=0, limit=1)
 
 A path that starts with a row step searches an unnamed table, so it
 needs no `root=`; the caller supplies the `FROM`:
@@ -4217,6 +4225,7 @@ registered drivers (built-ins + anything third-party code has added).
 | `.paramstyle`   | `str`                        | PEP 249 paramstyle emitted by `.build()`                            |
 | `.cast`         | `bool`                       | Whether `.build()` casts a marker that asks for one; none sqlize makes does |
 | `.select`       | `SQLFragment` \| `None`      | Extraction expression (for pattern paths: ref into `.lateral`)      |
+| `.value`        | `SQLFragment` \| `None`      | `.select` as jsonb, where that is the value's text                  |
 | `.where`        | `SQLFragment` \| `None`      | Predicate (None for pure traversals)                                |
 | `.from_`        | `SQLFragment` \| `None`      | a table search's FROM: the table, or a group of row steps' rows     |
 | `.lateral`      | `SQLFragment` \| `None`      | `LATERAL (...) AS _patN(value)`: a pattern path's matches          |
@@ -4226,16 +4235,16 @@ registered drivers (built-ins + anything third-party code has added).
 | `.limit`        | `int` \| `None`              | Table search: rows to keep                                          |
 
 The Resolver also implements the `collections.abc.Mapping` protocol
-over its non-None fragment attributes (`select` / `where` / `from_` /
-`lateral`):
+over its non-None fragment attributes (`select` / `value` / `where` /
+`from_` / `lateral`):
 
     >>> r = dotted.sqlize('data.users[*].age', driver='asyncpg')
     >>> list(r.keys())
-    ['select', 'where', 'lateral']
+    ['select', 'value', 'where', 'lateral']
     >>> 'lateral' in r
     True
     >>> dict(r)                    # map of present fragments
-    {'select': ..., 'where': ..., 'lateral': ...}
+    {'select': ..., 'value': ..., 'where': ..., 'lateral': ...}
 
 `driver` / `paramstyle` / `cast` / `unbound` / `table` / `offset` /
 `limit` are reached as plain attributes, not via the Mapping.

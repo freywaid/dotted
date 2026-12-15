@@ -531,9 +531,9 @@ def test_row_group_reads_the_same_under_either_root(path):
     column = sqlize(path)
     table = sqlize(f'hello[*].{path}', root='table')
     assert table.table == 'hello'
-    assert sorted(column) == ['lateral', 'select', 'where']
-    assert sorted(table) == ['from_', 'lateral', 'select', 'where']
-    for name in ('select', 'where', 'lateral'):
+    assert sorted(column) == ['lateral', 'select', 'value', 'where']
+    assert sorted(table) == ['from_', 'lateral', 'select', 'value', 'where']
+    for name in ('select', 'value', 'where', 'lateral'):
         assert Resolver.build(table[name]) == Resolver.build(column[name])
 
 
@@ -1582,6 +1582,44 @@ def test_pattern_extract_composition():
     assert select_args == []
 
 
+# ---------------- value: the read as jsonb ----------------
+
+@pytest.mark.parametrize('path, root, select, value', [
+    ('doc.a', 'column', "doc #>> '{a}'", "doc #> '{a}'"),
+    ('doc.a = 2', 'column', "doc #>> '{a}'", "doc #> '{a}'"),
+    ('doc.$$(doc.k)', 'column', "doc ->> (doc #>> '{k}')", "doc -> (doc #>> '{k}')"),
+    ('t[*].doc.a', 'table', "doc #>> '{a}'", "doc #> '{a}'"),
+    ('t[*&id=1].doc.a = 2', 'table', "doc #>> '{a}'", "doc #> '{a}'"),
+])
+def test_value_is_the_select_as_jsonb(path, root, select, value):
+    """
+    A plain path's `select` is the value's text, its `value` the jsonb.
+    """
+    r = sqlize(path, root=root)
+    assert r.build(r.select)[0] == select
+    assert r.build(r.value)[0] == value
+
+
+def test_value_of_a_slot_is_untexted():
+    """
+    A slot's `select` is its `value` taken as text.
+    """
+    r = sqlize('doc[0]')
+    assert r.select.text == f"({r.value.text} #>> '{{{{}}}}')"
+
+
+@pytest.mark.parametrize('path, root', [
+    ('doc', 'column'), ('doc.a[*].b', 'column'), ('doc.(a, b)', 'column'),
+    ('t[*].doc', 'table'), ('t[*]', 'table'),
+])
+def test_value_is_select_where_select_is_no_text(path, root):
+    """
+    A column, a row and a pattern's matches read one way.
+    """
+    r = sqlize(path, root=root)
+    assert r.value == r.select
+
+
 # ---------------- Resolver as Mapping ----------------
 
 def test_resolver_mapping_keys_only_present_fragments():
@@ -1589,11 +1627,11 @@ def test_resolver_mapping_keys_only_present_fragments():
     `keys()` lists only the fragment attributes that are not None.
     """
     r = sqlize('status = "active"')
-    assert list(r.keys()) == ['select', 'where']
+    assert list(r.keys()) == ['select', 'value', 'where']
     r = sqlize('data.users[*].age')
-    assert list(r.keys()) == ['select', 'where', 'lateral']
+    assert list(r.keys()) == ['select', 'value', 'where', 'lateral']
     r = sqlize('data.user.name')   # pure traversal, no predicate
-    assert list(r.keys()) == ['select']
+    assert list(r.keys()) == ['select', 'value']
 
 
 def test_resolver_mapping_getitem():
@@ -1617,10 +1655,10 @@ def test_resolver_mapping_contains_and_len():
     assert 'where' in r
     assert 'lateral' in r
     assert 'from_' not in r
-    assert len(r) == 3
+    assert len(r) == 4
 
     r = sqlize('data.user.name')
-    assert len(r) == 1
+    assert len(r) == 2
     assert 'select' in r
 
 
@@ -1631,7 +1669,7 @@ def test_resolver_mapping_dict_cast():
     """
     r = sqlize('status = "active"')
     d = dict(r)
-    assert set(d.keys()) == {'select', 'where'}
+    assert set(d.keys()) == {'select', 'value', 'where'}
     assert all(isinstance(v, SQLFragment) for v in d.values())
     for k, v in r.items():
         assert r[k] is v
@@ -1654,7 +1692,7 @@ def test_resolver_splat_as_kwargs_works():
     """
     r = sqlize('data.users[*].age')
     kwargs = {**r}
-    assert set(kwargs) == {'select', 'where', 'lateral'}
+    assert set(kwargs) == {'select', 'value', 'where', 'lateral'}
 
 
 # ---------------- psycopg3 alias + pyformat cast emission ----------------
@@ -1862,7 +1900,7 @@ def test_table_values_stay_out_of_mapping():
     the mapping yields fragments only.
     """
     r = sqlize('hello[book_id="b1"][0:5]', root='table')
-    assert sorted(r) == ['from_', 'select', 'where']
+    assert sorted(r) == ['from_', 'select', 'value', 'where']
     assert all(isinstance(v, SQLFragment) for v in dict(r).values())
 
 
@@ -1872,7 +1910,7 @@ def test_table_search_repr_shows_plain_values():
     """
     r = sqlize('hello[0:5]', root='table')
     assert repr(r) == (
-        "AsyncPGResolver(driver='asyncpg', select='*', from_='hello', "
+        "AsyncPGResolver(driver='asyncpg', select='*', value='*', from_='hello', "
         "table='hello', offset=0, limit=5)")
 
 

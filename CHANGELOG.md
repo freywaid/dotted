@@ -3,6 +3,15 @@
 All notable changes to `dotted` are recorded here. Versions prior to
 the ones listed are omitted — browse git history for earlier entries.
 
+## [Unreleased]
+
+### Added
+- `sqlize`'s `r.value` is the path's read as jsonb (`#>`), beside
+  `r.select`, its text (`#>>`), so `false` and `"false"`, or `null` and a
+  missing key, stay apart. Where `select` is no text, the two are the
+  same. It is a key of the resolver's mapping too, so `dict(r)` has one
+  more entry (#88).
+
 ## [0.58.0]
 
 ### Added
