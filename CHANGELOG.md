@@ -3,7 +3,7 @@
 All notable changes to `dotted` are recorded here. Versions prior to
 the ones listed are omitted — browse git history for earlier entries.
 
-## [Unreleased]
+## [0.58.4]
 
 ### Changed
 - The `copium` extra needs copium 0.1.2 or later. It no longer gets slow
