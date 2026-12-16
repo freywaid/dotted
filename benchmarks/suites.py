@@ -142,7 +142,8 @@ add('remove mutable=False', 'users.*.score',
     lambda d: dotted.remove(d, 'users.*.score', mutable=False),
     copies=True)
 
-# -- build copies its leaves with the stdlib, whichever copier is installed
+# -- build copies its leaves
 
 add('build', 'users.*.address',
-    lambda d: dotted.build(d, 'users.*.address'))
+    lambda d: dotted.build(d, 'users.*.address'),
+    copies=True)

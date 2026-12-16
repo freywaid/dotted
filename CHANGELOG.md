@@ -3,6 +3,15 @@
 All notable changes to `dotted` are recorded here. Versions prior to
 the ones listed are omitted — browse git history for earlier entries.
 
+## [Unreleased]
+
+### Changed
+- The `copium` extra needs copium 0.1.2 or later. It no longer gets slow
+  at small copies after a large one
+  ([copium#54](https://github.com/percolab/copium/issues/54)), and no
+  longer gets a copy wrong when another starts inside it.
+- `build()` copies its leaves with copium again when it is installed.
+
 ## [0.58.3]
 
 ### Fixed

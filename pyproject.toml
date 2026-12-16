@@ -51,7 +51,7 @@ dependencies = [
 # pypistats list an extra as a hard requirement. So copium is not limited to
 # CPython 3.10+ here, though copium itself is, and tomli is not limited to
 # Python < 3.11, where the standard library's tomllib is used instead.
-copium = ["copium>=0.1.0"]
+copium = ["copium>=0.1.2"]
 yaml = ["PyYAML>=5.0"]
 toml = ["tomli>=1.0", "tomli_w>=1.0"]
 formats = [
@@ -61,7 +61,7 @@ formats = [
 ]
 # Every extra above.
 all = [
-    "copium>=0.1.0",
+    "copium>=0.1.2",
     "PyYAML>=5.0",
     "tomli>=1.0",
     "tomli_w>=1.0",
