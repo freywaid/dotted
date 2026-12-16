@@ -66,8 +66,8 @@ jobs:
   # platform so they build in parallel (see [tool.cibuildwheel] in
   # pyproject.toml). Each is tested on the Python it was built for.
   # macOS runners are scarce, and every job waits for its own, so macOS
-  # builds its wheels in two jobs: a Mac wheel takes about a minute, so
-  # they still finish with the other platforms'.
+  # builds all its wheels in one job: a Mac wheel takes about a minute, so
+  # it still finishes about when the other platforms do.
   wheels:
     name: wheels (${{ matrix.os }}, ${{ matrix.python }})
     needs: test
@@ -81,8 +81,7 @@ jobs:
         # because GitHub puts what those lists make ahead of `include`,
         # which would put macOS last.
         include:
-          - {os: macos-15, python: cp311-cp313, build: cp311-* cp312-* cp313-*}
-          - {os: macos-15, python: cp314-cp315, build: cp314-* cp315-*}
+          - {os: macos-15, python: cp311-cp315, build: cp311-* cp312-* cp313-* cp314-* cp315-*}
           - {os: ubuntu-latest, python: cp311}
           - {os: ubuntu-latest, python: cp312}
           - {os: ubuntu-latest, python: cp313}
